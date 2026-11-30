@@ -1,0 +1,42 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import type { Api } from "./client.ts";
+import { formatCsv, parseCsv, type Row } from "./csv.ts";
+import { matchRow } from "./match.ts";
+
+const EXTRA = ["oushodh_uuid", "match_status", "candidates"];
+
+/**
+ * Reads the input list and writes the input columns plus the three match columns.
+ * Rows already in the output file (by sku) are copied without a new search, so a stopped run can be started again.
+ * The output file is rewritten after every searched row.
+ */
+export async function migrate(api: Api, input: string, output: string, log: (line: string) => void = () => {}) {
+  const { header, rows } = parseCsv(readFileSync(input, "utf8"));
+  const outHeader = [...header, ...EXTRA];
+  const done = new Map<string, Row>();
+
+  if (existsSync(output)) {
+    for (const r of parseCsv(readFileSync(output, "utf8")).rows) done.set(r.sku ?? "", r);
+  }
+
+  const write = () => writeFileSync(output, formatCsv(outHeader, rows.map((r) => done.get(r.sku ?? "")).filter((r) => r !== undefined)));
+  const counts = { matched: 0, review: 0, none: 0, copied: 0 };
+
+  for (const row of rows) {
+    const sku = row.sku ?? "";
+    const old = done.get(sku);
+    if (old) {
+      counts.copied++;
+      continue;
+    }
+
+    const m = await matchRow(api, row);
+    done.set(sku, { ...row, oushodh_uuid: m.uuid, match_status: m.status, candidates: m.status === "review" ? m.candidates.join(" ") : "" });
+    counts[m.status]++;
+    write();
+    log(`${sku} ${row.brand}: ${m.status}`);
+  }
+
+  write();
+  return counts;
+}
