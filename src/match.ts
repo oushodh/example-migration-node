@@ -1,4 +1,4 @@
-import type { Api } from "./client.ts";
+import type { Api, Medicine } from "./client.ts";
 import type { Row } from "./csv.ts";
 
 export type Status = "matched" | "review" | "none";
@@ -22,14 +22,23 @@ export async function matchRow(api: Api, row: Row): Promise<Match> {
   const brand = (row.brand ?? "").trim();
   if (brand.length < 2) return { status: "none", uuid: "", candidates: [] };
 
-  const { items } = await api.search(brand, { limit: 50 });
+  // The API lists the exact brand first, 10 rows a page: read on only while the last row still has it.
+  const items: Medicine[] = [];
+  let total = 0;
+  do {
+    const page = await api.search(brand, { limit: 10, offset: items.length });
+    if (page.items.length === 0) break;
+    items.push(...page.items);
+    total = page.total;
+  } while (items.length < total && squash(items.at(-1)!.brand) === squash(brand));
+
   const found = items
     .filter(
       (m) =>
         squash(m.brand) === squash(row.brand) &&
         squash(m.strength) === squash(row.strength) &&
         squash(m.dosage_form) === form(row.form ?? "") &&
-        squash(m.manufacturer).startsWith(squash(row.maker)),
+        squash(m.manufacturer?.name).startsWith(squash(row.maker)),
     )
     .map((m) => m.uuid);
 

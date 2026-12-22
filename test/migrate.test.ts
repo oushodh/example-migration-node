@@ -9,7 +9,7 @@ import { matchRow } from "../src/match.ts";
 import { migrate } from "../src/migrate.ts";
 
 const med = (uuid: string, brand: string, strength: string, dosage_form: string, manufacturer: string) =>
-  ({ uuid, brand, strength, dosage_form, manufacturer }) as Medicine;
+  ({ uuid, brand, strength, dosage_form, manufacturer: { id: 1, name: manufacturer } }) as Medicine;
 
 const CATALOGUE = [
   med("u-napa", "Napa", "500 mg", "Tablet", "Beximco Pharmaceuticals Ltd."),
@@ -18,11 +18,12 @@ const CATALOGUE = [
   med("u-sing-2", "Singlin", "0.5 mg", "Tablet", "Renata PLC"),
 ];
 
-function fakeApi(calls: string[] = []): Api {
+function fakeApi(calls: string[] = [], catalogue = CATALOGUE): Api {
   return {
-    async search(q) {
+    async search(q, { limit = 10, offset = 0 } = {}) {
       calls.push(q);
-      return { items: CATALOGUE.filter((m) => m.brand.toLowerCase().startsWith(q.toLowerCase())), total: 0 };
+      const all = catalogue.filter((m) => m.brand.toLowerCase().startsWith(q.toLowerCase()));
+      return { items: all.slice(offset, offset + Math.min(limit, 10)), total: all.length };
     },
   };
 }
@@ -36,6 +37,17 @@ test("several fits are review, with every candidate", async () => {
   const r = await matchRow(fakeApi(), { sku: "2", brand: "Singlin", strength: "0.5 mg", form: "Tab", maker: "Renata" });
   assert.equal(r.status, "review");
   assert.deepEqual(r.candidates, ["u-sing-1", "u-sing-2"]);
+});
+
+test("a fit past the first 10 rows is found, and paging stops after the brand", async () => {
+  const many = [
+    ...Array.from({ length: 11 }, (_, i) => med(`s-${i}`, "Napa", `${i} mg`, "Syrup", "Beximco")),
+    med("u-late", "Napa", "500 mg", "Tablet", "Beximco"),
+    ...Array.from({ length: 30 }, (_, i) => med(`x-${i}`, "Napa Extra", "500 mg", "Tablet", "Beximco")),
+  ];
+  const calls: string[] = [];
+  const r = await matchRow(fakeApi(calls, many), { sku: "5", brand: "Napa", strength: "500 mg", form: "Tab", maker: "Beximco" });
+  assert.deepEqual([r.status, r.uuid, calls.length], ["matched", "u-late", 2]);
 });
 
 test("no fit is none: the form does not fit, and the maker must start with the text", async () => {
