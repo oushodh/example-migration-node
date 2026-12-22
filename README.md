@@ -9,13 +9,16 @@ production software.
 - **The key stays on the server.** It is read from `OUSHODH_API_KEY`, never written in code or files.
 - **Store IDs, not API answers.** The output holds the `uuid` and your own columns. No name, generic or price from an
   answer is copied into the file.
-- **Matching rule.** Search the brand (limit 50). Keep answers whose brand, strength, dosage form and maker fit
+- **Matching rule.** Search the brand, 10 rows a page. Search lists the exact brand first, so the next page is read
+  only while the last row still has that brand. Keep answers whose brand, strength, dosage form and maker fit
   (spaces and case removed, short forms such as Tab, Cap, Syp, Susp, Inj expanded, maker compared by "starts with").
   One fit is `matched`. Several are `review`, with their uuids. None is `none`. The first result is never taken only
   because it ranks first.
-- **No bulk collection.** One search per row. The medicine list is never paged through.
-- **Errors.** The SDK retries `429` (it waits for `Retry-After`), `5xx` and network errors (`maxRetries: 3`). If a row
-  still fails, the command stops, keeps the finished rows in the output file, and can be run again.
+- **No bulk collection.** One search per row, with more pages only for a brand that fills the first. The medicine
+  list is never paged through.
+- **Errors.** The SDK retries `429 rate_limited` (it waits for `Retry-After`), `5xx` and network errors
+  (`maxRetries: 3`). A used-up daily or monthly limit is not retried. If a row still fails, the command
+  stops, keeps the finished rows in the output file, and can be run again.
 
 ## Setup
 
