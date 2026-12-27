@@ -22,7 +22,7 @@ export async function migrate(api: Api, input: string, output: string, log: (lin
   const write = () => writeFileSync(output, formatCsv(outHeader, rows.map((r) => done.get(r.sku ?? "")).filter((r) => r !== undefined)));
   const counts = { matched: 0, review: 0, none: 0, copied: 0 };
 
-  for (const row of rows) {
+  for (const [i, row] of rows.entries()) {
     const sku = row.sku ?? "";
     const old = done.get(sku);
     if (old) {
@@ -34,7 +34,7 @@ export async function migrate(api: Api, input: string, output: string, log: (lin
     done.set(sku, { ...row, oushodh_uuid: m.uuid, match_status: m.status, candidates: m.status === "review" ? m.candidates.join(" ") : "" });
     counts[m.status]++;
     write();
-    log(`${sku} ${row.brand}: ${m.status}`);
+    log(`${i + 1} of ${rows.length}  ${sku} ${row.brand}: ${m.status}${m.candidates.length ? `, ${m.candidates.length} candidates` : ""}`);
   }
 
   write();

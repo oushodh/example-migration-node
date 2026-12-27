@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -76,4 +77,23 @@ test("migrate writes the match columns and skips rows already in the output", as
   const again: string[] = [];
   await migrate(fakeApi(again), input, output);
   assert.equal(again.length, 0);
+});
+
+test("a run that stops keeps the rows that are done", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mig-"));
+  const [input, output] = [join(dir, "in.csv"), join(dir, "out.csv")];
+  writeFileSync(input, "sku,brand,strength,form,maker,price\n1,Napa,500 mg,Tab,Beximco,1.20\n2,Singlin,0.5 mg,Tab,Renata,6\n");
+  const api = fakeApi();
+  const failing: Api = { search: async (q, p) => (q === "Singlin" ? Promise.reject(new Error("quota_exceeded")) : api.search(q, p)) };
+
+  await assert.rejects(migrate(failing, input, output));
+  assert.deepEqual(parseCsv(readFileSync(output, "utf8")).rows.map((r) => r.sku), ["1"]);
+});
+
+test("without a key the command says what to do", () => {
+  const cli = join(import.meta.dirname, "../src/cli.ts");
+  const list = join(import.meta.dirname, "../data/stock-list.csv");
+  const run = spawnSync(process.execPath, [cli, "match", list, join(tmpdir(), "never.csv")], { env: { PATH: process.env.PATH }, encoding: "utf8" });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /Set OUSHODH_API_KEY in \.env, then start again\. Get a free key: https:\/\/app\.oushodh\.dev\/keys/);
 });

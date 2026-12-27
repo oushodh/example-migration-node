@@ -1,93 +1,104 @@
-# Oushodh example: migrate a stock list (Node.js)
+# Oushodh starter: migrate a stock list (Node.js)
 
-This example matches an existing stock list (a CSV file) to Oushodh medicine IDs. For each row it searches the API,
-keeps only the answers that fit the row, and writes the medicine `uuid` next to your own data. It is an example, not
-production software.
+A command that matches your stock list, a CSV file, to Oushodh medicine IDs and writes the `uuid` next to your own data.
 
-## Rules it shows
+## Start in 3 steps
 
-- **The key stays on the server.** It is read from `OUSHODH_API_KEY`, never written in code or files.
-- **Store IDs, not API answers.** The output holds the `uuid` and your own columns. No name, generic or price from an
-  answer is copied into the file.
-- **Matching rule.** Search the brand, 10 rows a page. Search lists the exact brand first, so the next page is read
-  only while the last row still has that brand. Keep answers whose brand, strength, dosage form and maker fit
-  (spaces and case removed, short forms such as Tab, Cap, Syp, Susp, Inj expanded, maker compared by "starts with").
-  One fit is `matched`. Several are `review`, with their uuids. None is `none`. The first result is never taken only
-  because it ranks first.
-- **No bulk collection.** One search per row, with more pages only for a brand that fills the first. The medicine
-  list is never paged through.
-- **Errors.** The SDK retries `429 rate_limited` (it waits for `Retry-After`), `5xx` and network errors
-  (`maxRetries: 3`). A used-up daily or monthly limit is not retried. If a row still fails, the command
-  stops, keeps the finished rows in the output file, and can be run again.
+You need Node 22.18 or newer and pnpm.
 
-## Setup
+1. Get the code. This also installs the packages and makes your `.env` file.
 
-Node 22.18 or newer (it runs TypeScript directly) and pnpm.
+   ```sh
+   git clone https://github.com/oushodh/example-migration-node.git
+   cd example-migration-node
+   pnpm bootstrap
+   ```
 
-```sh
-pnpm install
-cp .env.example .env     # then put your key after OUSHODH_API_KEY=
-```
+2. Get a free key at https://app.oushodh.dev/keys and put it in `.env`, after `OUSHODH_API_KEY=`.
 
-| Variable | Meaning |
-|---|---|
-| `OUSHODH_API_KEY` | Your API key (starts with `oush_`). Required. |
-| `OUSHODH_BASE_URL` | Optional. Defaults to `https://api.oushodh.dev`. Use a local or test API address here. |
+3. Match the list that comes with the code. It has 20 rows. A free key takes 10 requests a minute, so
+   the command pauses in between.
 
-To use a test key, put it in `.env` (git ignores that file) or set it in your shell for one run:
-`OUSHODH_API_KEY=... OUSHODH_BASE_URL=... pnpm match data/stock-list.csv out.csv`.
+   ```sh
+   pnpm match data/stock-list.csv out.csv
+   ```
 
-## Run
+To use your own list, give it the columns `sku`, `brand`, `strength`, `form`, `maker` (the manufacturer) and `price`. Other
+columns are copied as they are.
 
-```sh
-pnpm match data/stock-list.csv out.csv
-```
+## What you get
 
-`out.csv` has the input columns plus:
+`out.csv` has your columns plus three:
 
 | Column | Meaning |
 |---|---|
 | `oushodh_uuid` | The medicine `uuid`, for `matched` rows only. |
 | `match_status` | `matched`, `review` or `none`. |
-| `candidates` | Space-separated uuids, for `review` rows only. |
+| `candidates` | The uuids that fit, with spaces between them, for `review` rows only. |
 
-The run can be repeated. Rows already in `out.csv` (by `sku`) are copied without a new search. Delete `out.csv` to
-start again.
+You can run the command again. Rows that are in `out.csv` already (by `sku`) are copied without a new search. Delete
+`out.csv` to start from the first row.
 
-`data/stock-list-matched.example.csv` is the expected result for `data/stock-list.csv` as of 30 November 2026. The
-data changes, so your result can differ later. (The example file has Windows line endings; this command writes
-plain `\n`.)
+`data/stock-list-matched.example.csv` is the result for the list as of 30 Nov, 2026. The data changes, so yours can differ.
+These rows show why a person must read the result:
 
-## The rows in the sample list
-
-- **1001 to 1005, 1007 to 1009, 1011 to 1015:** one medicine fits. `matched`.
-- **1006 Napa Extend:** the form in the data is "Tablet (Extended Release)", so the short form `Tab` (Tablet) does not
-  fit. `none`.
-- **1010 Monas:** the maker in the data is "The ACME Laboratories Ltd.", and "ACME" does not start it. `none`.
+- **1006 Napa Extend:** the form in the data is "Tablet (Extended Release)", so `Tab` (Tablet) does not fit. `none`.
+- **1010 Monas:** the manufacturer in the data is "The ACME Laboratories Ltd.", and "ACME" does not start it. `none`.
 - **1016 Singlin:** two medicines fit. `review`, with both uuids. A person picks.
 - **1017 Sekl0:** the brand is misspelled, so nothing fits. `none`.
-- **1018 Paracetamol:** a generic name with no maker, so many medicines fit. `review`.
+- **1018 Paracetamol:** a generic name with no manufacturer, so many medicines fit. `review`.
 - **1019 Shop bag and 1020 Hand sanitizer:** not medicines. `none`.
 
-## Test and check
+## How it works
+
+- **The SDK makes the calls.** The command uses `@oushodh/sdk` (https://oushodh.dev/docs/sdks), which reads
+  `OUSHODH_API_KEY`. The key is never written to a file or to the output.
+- **The matching rule.** It searches the brand, 10 rows a page. Search lists the exact brand first, so the next page is read
+  only while the last row still has that brand. A row fits when brand, strength, dosage form and manufacturer fit: spaces and
+  case are ignored, short forms such as Tab, Cap, Syp, Susp and Inj are expanded, and the manufacturer must start with your
+  text. One fit is `matched`, several are `review`, none is `none`. The first result is never taken because it ranks first.
+- **IDs are saved, answers are not.** No name, generic name or price from an answer goes into the file.
+- **It never reads the whole medicine list.** One search a row, and more pages only for a brand that fills the first.
+- **Errors.** The SDK tries again after a `5xx`, a network error or a `429 rate_limited`, and waits the whole `Retry-After`,
+  up to a minute. Nobody waits for a page here, so that is right for this command. A used-up month or day is not tried
+  again: the command stops, says why, and keeps the rows that are done.
+
+## Where to change things
+
+| I want to… | File |
+|---|---|
+| Change when a row fits, or add a short form | `src/match.ts` |
+| Read other column names, or write other columns | `src/migrate.ts` |
+| Change the timeout or the retries | `src/client.ts` |
+| Change the messages | `src/cli.ts` |
+| Read another kind of file | `src/csv.ts` |
+
+## Tests
 
 ```sh
-pnpm test        # no network: a fake client stands in for the SDK
+pnpm test        # no network and no key: a fake stands in for the API
 pnpm typecheck
 ```
 
-## Layout
+## Put it online
 
-- `src/match.ts`: the matching rule.
-- `src/migrate.ts`: reads the list, writes the output, resumes.
-- `src/csv.ts`: a small CSV reader and writer.
-- `src/client.ts`: builds the SDK client (`@oushodh/sdk`).
-- `src/cli.ts`: the `match` command.
+There is nothing to host: run the command on your own computer or server, where `OUSHODH_API_KEY` is set. Set
+`OUSHODH_BASE_URL` only to use another address than `https://api.oushodh.dev`.
+
+After the run, save each `oushodh_uuid` in your own database beside the SKU, and read the details live from then on.
+
+## Limits
+
+- Each row is one search or more, and each search is one request. Check that your list fits your plan:
+  https://oushodh.dev/docs/rate-limits
+- What you may store: https://oushodh.dev/docs/what-you-may-store
 
 ## Links
 
-- Integration guide: https://oushodh.dev/docs/integration
 - This example: https://oushodh.dev/docs/integration/migrate
+- Integration guide: https://oushodh.dev/docs/integration
+- The SDK: https://oushodh.dev/docs/sdks
+- Error codes: https://oushodh.dev/docs/errors
 - Terms of use: https://oushodh.dev/terms-of-use
 
 Not medical advice: the data describes medicines.

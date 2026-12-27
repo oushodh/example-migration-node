@@ -8,7 +8,11 @@ export interface Api {
   search(q: string, params?: { limit?: number; offset?: number }): Promise<SearchResult>;
 }
 
-/** The key comes from OUSHODH_API_KEY. The SDK retries 429 rate_limited (with Retry-After), 5xx and network errors itself. */
-export function createClient(): Oushodh {
-  return new Oushodh({ baseUrl: process.env.OUSHODH_BASE_URL || undefined, maxRetries: 3 });
+/**
+ * Null without OUSHODH_API_KEY. The SDK waits the whole Retry-After of a rate_limited, up to a minute: right for a command
+ * that nobody waits for.
+ */
+export function createClient(): Oushodh | null {
+  if (!process.env.OUSHODH_API_KEY) return null;
+  return new Oushodh({ baseUrl: process.env.OUSHODH_BASE_URL || undefined, timeout: 8_000, maxRetries: 3 });
 }
