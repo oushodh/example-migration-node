@@ -16,8 +16,8 @@ You need Node 22.18 or newer and pnpm.
 
 2. Get a free key at https://app.oushodh.dev/keys and put it in `.env`, after `OUSHODH_API_KEY=`.
 
-3. Match the list that comes with the code. It has 20 rows. A free key takes 10 requests a minute, so
-   the command pauses in between.
+3. Match the list that comes with the code. It has 20 rows. A free key takes 30 searches a minute, so
+   the command waits when a longer list goes over that.
 
    ```sh
    pnpm match data/stock-list.csv out.csv
