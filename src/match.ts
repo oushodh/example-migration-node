@@ -17,7 +17,7 @@ const form = (s: string) => {
   return SHORT[f] ?? f;
 };
 
-/** Brand, strength, form and maker must all fit. Exactly one fit is a match; never the first result by rank. */
+/** Brand, strength, form and manufacturer must all fit. Exactly one fit is a match; never the first result by rank. */
 export async function matchRow(api: Api, row: Row): Promise<Match> {
   const brand = (row.brand ?? "").trim();
   if (brand.length < 2) return { status: "none", uuid: "", candidates: [] };
@@ -38,7 +38,7 @@ export async function matchRow(api: Api, row: Row): Promise<Match> {
         squash(m.brand) === squash(row.brand) &&
         squash(m.strength) === squash(row.strength) &&
         squash(m.dosage_form) === form(row.form ?? "") &&
-        squash(m.manufacturer?.name).startsWith(squash(row.maker)),
+        squash(m.manufacturer?.name).startsWith(squash(row.manufacturer)),
     )
     .map((m) => m.uuid);
 

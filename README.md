@@ -23,7 +23,7 @@ You need Node 22.18 or newer and pnpm.
    pnpm match data/stock-list.csv out.csv
    ```
 
-To use your own list, give it the columns `sku`, `brand`, `strength`, `form`, `maker` (the manufacturer) and `price`. Other
+To use your own list, give it the columns `sku`, `brand`, `strength`, `form`, `manufacturer` and `price`. Other
 columns are copied as they are.
 
 ## What you get

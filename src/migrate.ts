@@ -3,6 +3,7 @@ import type { Api } from "./client.ts";
 import { formatCsv, parseCsv, type Row } from "./csv.ts";
 import { matchRow } from "./match.ts";
 
+const NEEDED = ["sku", "brand", "strength", "form", "manufacturer"];
 const EXTRA = ["oushodh_uuid", "match_status", "candidates"];
 
 /**
@@ -11,7 +12,13 @@ const EXTRA = ["oushodh_uuid", "match_status", "candidates"];
  * The output file is rewritten after every searched row.
  */
 export async function migrate(api: Api, input: string, output: string, log: (line: string) => void = () => {}) {
-  const { header, rows } = parseCsv(readFileSync(input, "utf8"));
+  // Excel puts a mark before the first column name, which would hide it.
+  const { header, rows } = parseCsv(readFileSync(input, "utf8").replace(/^\uFEFF/, ""));
+  const missing = NEEDED.filter((name) => !header.includes(name));
+  if (missing.length) throw new Error(`${input} has no column ${missing.join(", ")}.`);
+  // The SKU says which rows are done, so two rows cannot share one.
+  const skus = new Set(rows.map((r) => r.sku?.trim()));
+  if (skus.has("") || skus.size < rows.length) throw new Error(`Each row of ${input} needs its own SKU.`);
   const outHeader = [...header, ...EXTRA];
   const done = new Map<string, Row>();
 
